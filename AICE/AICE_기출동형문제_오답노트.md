@@ -1,10 +1,12 @@
 # AICE Associate 오답노트
 
-## 🎯 0. 시험 전 꼭 기억할 3가지
+## 🎯 0. 시험 전 꼭 기억할 5가지
 
 1. 답을 다 쓰면 문제의 조건 목록을 한 줄씩 확인하기
 2. 특성 중요도, best_epoch, evaluate() 코드는 외워두기
 3. 빈 문항을 남기지 말고 부분이라도 작성하기
+4. 조건이 말로만 나와도 어떤 인자인지 떠올리기 (예: "클래스 비율 유지" = `stratify=y`)
+5. 해석 문항은 문제 맨 위 목적 문장에 답하기
 
 ---
 
@@ -18,8 +20,17 @@
 | 2회 10-2 | 모델명만 쓰고 "한계 설명" 안 함 | 모델명 + 한계 (아래 참고) |
 | 2회 12-1 | 혼동 행렬 행·열 이름 지정 안 함 | `pd.DataFrame(cm, index=[...], columns=[...])` |
 | 2회 13-1 | 시드 고정 안 함 | `tf.random.set_seed(42)` (모델 정의보다 먼저) |
+| 3회 12-2 | `palette='viridis'` 조건 (`plt.barh`를 씀) | `sns.barplot(data=fi_top5, x='importance', y='feature', palette='viridis')` |
+| 4회 7-2 | "클래스 비율을 유지" (코드 없이 말로만 나옴) | `train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)` |
+| 4회 7-3 | 개수가 아닌 비율, 소수점 셋째 자리 | `y_valid.value_counts(normalize=True).round(3)` |
 
 **대책: 답을 쓴 뒤 조건 목록을 한 줄씩 지워가며 확인**
+
+- 조건이 코드 없이 말로만 나와도 어떤 인자인지 떠올리기
+  - 클래스 비율 유지 → `stratify=y`
+  - 비율 / 합이 1 → `normalize=True`
+  - 색상 팔레트 → seaborn 함수 + `palette=`
+- 4회 7-2를 놓치면 뒤 문항의 결과값이 모두 달라짐 (스케일링, 모델 성능, 혼동 행렬, 특성 중요도)
 
 ```python
 # 2회 1: 경고 숨기기
@@ -81,6 +92,8 @@ df['sex'] = df['sex'].fillna(sex_mode)
 - 참고: 이 실수로 결측치가 남아 뒤 문항(모델 성능 값)까지 영향을 받음
 - 범주형은 최빈값(`mode`), 수치형은 중앙값(`median`)으로 채우는 문제가 자주 나옴 (2회 5번 insulin)
 
+3·4회에서는 모두 맞게 씀 ✅
+
 ---
 
 ## 📏 3. sklearn 평가 함수 인자 순서 (1회 12-1)
@@ -102,6 +115,8 @@ precision = round(precision_score(y_valid, pred), 4)
 recall = round(recall_score(y_valid, pred), 4)
 f1 = round(f1_score(y_valid, pred), 4)
 ```
+
+3·4회에서는 모두 맞게 씀 ✅
 
 ---
 
@@ -150,19 +165,32 @@ plt.show()
 gap = history.history['accuracy'][-1] - history.history['val_accuracy'][-1]
 ```
 
+3·4회에서는 모두 맞게 씀 ✅
+
 ---
 
 ## 🔤 5. 오타 (1회 11-2)
 
 - `specoes_Gentoo` → `species_Gentoo`
 - 변수명을 답으로 쓸 때는 출력된 이름을 복사해서 붙여넣기
+- 문제에 이름이 지정돼 있으면(예: 3회 `'impotance'`) 문제에 적힌 그대로 쓰기, 지정이 없으면 `'importance'`
 
 ---
 
-## ✨ 6. 정답이지만 다듬으면 좋은 것
+## 🔍 6. 문제 읽기 실수
+
+- 4회 3-2: "신용 한도 사용률"인데 `credit_limit_man`(한도)을 씀 → `utilization_pct`
+  - 문제의 한글 표현과 컬럼명을 대조하기
+  - 바로 앞 문항(3-1)에서 쓴 컬럼, 변수명(`util_median`)도 힌트
+- 4회 4-2: 해석 문항에서 분포 모양을 해석함 → 문제 목적("연체와 관련이 있는지")에 답하기
+  - 예: "정상(354)과 연체(353) 그룹의 평균·중앙값이 거의 같아 연 소득만으로 연체를 구분하기 어렵다"
+
+---
+
+## ✨ 7. 정답이지만 다듬으면 좋은 것
 
 - 컬럼 수 출력: `shape` 대신 `df.shape[1]`
-- 평균·표준편차 출력: `round(값, 4)` (스케일링 후 평균 `8.77e-17` → `0.0`)
+- 평균·표준편차 출력: `round(값, 4)` (스케일링 후 평균 `8.77e-17` → `0.0`) (2·3회 반복 → 4회에서 고침 ✅)
 - 타깃과 상관계수가 가장 높은 변수: `corr['outcome'].drop('outcome').idxmax()`
   - `drop` 없으면 자기 자신(상관계수 1.0)인 `outcome`이 답으로 나옴
   - `[:-1]`로 자르는 방법은 `outcome`이 마지막 컬럼일 때만 맞음
@@ -182,12 +210,17 @@ model = Sequential([
 
 - 스케일링: train은 `fit_transform`, valid는 `transform`만 (valid에 fit하면 데이터 누수)
 - StandardScaler는 0~1 변환이 아님 → 최댓값이 1보다 클 수 있음 (1회 3, 2회 4)
+- 혼동 행렬 heatmap: `sns.heatmap(cm_df, annot=True, fmt='d', cmap='Blues')`
+- 모델 선택 문항은 이유도 한 줄 쓰기 (예: Recall이 더 높으므로 DecisionTree)
+- 클래스 비율: `value_counts() / count()` 대신 `value_counts(normalize=True)`
 
 ---
 
-## 📊 7. 회차별 기록
+## 📊 8. 회차별 기록
 
 | 회차 | 주제 | 유형 | 오답 문항 | 예상 점수 |
 |---|---|---|---|---|
 | 1회 | 펭귄 체중 예측 | 회귀 | 4-1, 6, 11-2, 12-1, 14-2·14-3 | 64~79점 |
 | 2회 | 당뇨병 진단 예측 | 이진 분류 | 1, 6-1, 10-2, 11, 12-1, 13-1 | 57~71점 |
+| 3회 | 온라인 쇼핑몰 매출 예측 | 회귀 | 12-2 | 93~96점 |
+| 4회 | 신용카드 연체 예측 | 이진 분류 | 3-2, 4-2, 7-2, 7-3 | 79~89점 |
