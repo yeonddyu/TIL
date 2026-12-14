@@ -20,7 +20,7 @@
 | 2회 10-2 | 모델명만 쓰고 "한계 설명" 안 함 | 모델명 + 한계 (아래 참고) |
 | 2회 12-1 | 혼동 행렬 행·열 이름 지정 안 함 | `pd.DataFrame(cm, index=[...], columns=[...])` |
 | 2회 13-1 | 시드 고정 안 함 | `tf.random.set_seed(42)` (모델 정의보다 먼저) |
-| 3회 12-2 | `palette='viridis'` 조건 (`plt.barh`를 씀) | `sns.barplot(data=fi_top5, x='importance', y='feature', palette='viridis')` |
+| 3회 12-2 | `palette='viridis'` 조건 (`plt.barh`를 씀) | `sns.barplot(data=fi_top5, x='impotance', y='feature', palette='viridis')` |
 | 4회 7-2 | "클래스 비율을 유지" (코드 없이 말로만 나옴) | `train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)` |
 | 4회 7-3 | 개수가 아닌 비율, 소수점 셋째 자리 | `y_valid.value_counts(normalize=True).round(3)` |
 
