@@ -1,0 +1,62 @@
+# AICE Associate Level 모의고사 오답노트
+
+## 🎯 0. 시험 전 꼭 기억할 3가지
+
+1. 답을 다 쓰면 문제의 조건 목록을 한 줄씩 확인하기 (출력 항목, 활성화 함수, 그래프 보조선까지)
+2. RMSE는 `np.sqrt(mean_squared_error(...))`
+3. Loss·MSE·MAE의 최저값은 `min`, Accuracy의 최고값은 `max`
+
+---
+
+## ⚠️ 1. 조건을 놓친 실수
+
+| 회차·문항 | 놓친 조건 | 고친 코드 |
+|---|---|---|
+| Level 1회 2 | 앞 5개 행 출력 | `display(semi_df.head())` |
+| Level 1회 4-2 | 평균과 중앙값 둘 다 (중앙값만 씀) | `groupby('shift')['yield_pct'].agg(['mean', 'median'])` |
+| Level 1회 12 | `activation='selu'` (`relu` 씀) | `Dense(64, activation='selu', ...)` 등 은닉층 모두 `selu` |
+| Level 1회 14-1 | y=0 빨간 점선 | `plt.axhline(0, color='red', linestyle='--')` |
+
+**대책: 답을 쓴 뒤 조건 목록을 한 줄씩 지워가며 확인**
+
+- 4-2는 조건 목록이 없고 문제 문장에만 "평균과 중앙값"이 있음 → 문제 문장도 조건으로 읽기
+- 3-2, 4-3에서 `agg(['mean', 'median'])`을 썼으므로, 같은 유형의 4-2도 같은 코드
+- 12번 조건 목록의 `selu`는 은닉층 3개 모두에 해당 (출력층만 `linear`)
+
+---
+
+## 📐 2. 개념 실수
+
+- RMSE: `mean_squared_error`는 MSE까지만 계산 → `np.sqrt(mean_squared_error(y_valid, pred))`
+  - Level 1회 10: DT RMSE를 5.5097(= MSE)로 냄 → 정답 2.3473
+  - 검산: RMSE는 MAE(1.86)와 비슷한 크기. MAE의 3배쯤이면 루트를 안 씌운 것
+- 최저/최고: Loss·MSE·MAE는 `min`, Accuracy는 `max` (Level 1회 13-2에서 MSE에 `max` 씀)
+  - `max`를 쓰면 최악의 epoch가 나옴 → 최저 검증 MSE 7896.4111, epoch 1
+  - 검산: best epoch가 1이면 `min`/`max`를 바꿔 쓴 건지 의심
+- 평균 절대 잔차: `abs(residuals.mean())`가 아니라 `np.abs(residuals).mean()` (= MAE와 같은 값, MAE로 검산 가능)
+  - `abs(residuals.mean())`는 평균을 먼저 구해서 +/- 잔차가 상쇄됨 → 잔차 평균과 같은 0.019가 나옴
+  - `np.abs(residuals).mean()`는 절댓값을 먼저 씌움 → 1.7133 (= RF MAE)
+
+---
+
+## ✍️ 3. 외울 코드
+
+```python
+# 잔차 분석
+residuals = y_valid - y_pred_rf
+plt.scatter(y_pred_rf, residuals, alpha=0.4)
+plt.axhline(0, color='red', linestyle='--')
+print('잔차 평균:', round(residuals.mean(), 4))
+print('평균 절대 잔차:', round(np.abs(residuals).mean(), 4))
+
+# RMSE
+rmse = np.sqrt(mean_squared_error(y_valid, pred))
+```
+
+---
+
+## 📊 4. 회차별 기록
+
+| 회차 | 주제 | 유형 | 오답 문항 | 예상 점수 |
+|---|---|---|---|---|
+| Level 1회 | 반도체 공정 수율 예측 | 회귀 | 2, 4-2, 10, 12, 13-2, 14-1, 14-2 | 57~81점 |
