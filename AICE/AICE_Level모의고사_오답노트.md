@@ -36,10 +36,20 @@
 - 평균 절대 잔차: `abs(residuals.mean())`가 아니라 `np.abs(residuals).mean()` (= MAE와 같은 값, MAE로 검산 가능)
   - `abs(residuals.mean())`는 평균을 먼저 구해서 +/- 잔차가 상쇄됨 → 잔차 평균과 같은 0.019가 나옴
   - `np.abs(residuals).mean()`는 절댓값을 먼저 씌움 → 1.7133 (= RF MAE)
+- 비율·율(재입원율, 연체율)은 0/1 타깃의 평균 → `agg(['mean', 'count'])` (Level 2회 5-2에서 `std` 씀)
+  - `std`를 쓰면 0.459, 0.495가 나옴 → 정답 재입원율은 0.300(65세 미만), 0.572(65세 이상)
+- `predict_proba()`는 `[[클래스0 확률, 클래스1 확률]]` 형태 → 항상 `[:, 1]`로 클래스 1만 선택 (Level 2회 14에서 빠뜨려 `round` 에러)
+  - `[:, 1]`이 없으면 `new_proba[0]`이 확률 2개짜리 배열이라 `round()`에서 `TypeError` → 정답 0.7824
+- 성능 확인용 확률·예측은 검증 데이터(`X_valid_scaled`)로 구하기 (Level 2회 12-1에서 `X_train_scaled` 씀)
+  - 학습 데이터로 구하면 `y_valid`와 개수가 달라 12-2 지표 계산이 안 되고, 맞더라도 성능이 부풀려짐
 
 ---
 
-## ✍️ 3. 외울 코드
+## ✍️ 3. 작성하지 못한 문항 → 외울 코드
+
+| 회차·문항 | 내용 |
+|---|---|
+| Level 2회 12-2, 12-3 | threshold 0.4로 예측 후 성능 확인, Recall 변화 해석 |
 
 ```python
 # 잔차 분석
@@ -53,6 +63,24 @@ print('평균 절대 잔차:', round(np.abs(residuals).mean(), 4))
 rmse = np.sqrt(mean_squared_error(y_valid, pred))
 ```
 
+```python
+# threshold 조정 (Level 2회 12번, 처음 나온 유형)
+rf_proba = model_rf.predict_proba(X_valid_scaled)[:, 1]
+y_pred_04 = (rf_proba >= 0.4).astype(int)
+recall_04 = recall_score(y_valid, y_pred_04)
+# 해석: threshold를 낮추면 1로 예측하는 경우가 늘어 Recall↑, Precision↓
+
+# 새 데이터 예측 (전처리 흐름)
+new['high_risk_age'] = np.where(new['age'] >= 65, 1, 0)
+new_enc = pd.get_dummies(new, columns=[...], drop_first=True)
+new_enc = new_enc.reindex(columns=X.columns, fill_value=0)
+new_scaled = ss.transform(new_enc)
+pred = model_rf.predict(new_scaled)
+proba = model_rf.predict_proba(new_scaled)[:, 1]
+```
+
+- Level 2회 12-3 답: threshold 0.5에서 Recall 0.4894 → 0.4에서 0.6596으로 증가. 재입원 환자를 더 많이 찾아냄
+
 ---
 
 ## 📊 4. 회차별 기록
@@ -60,3 +88,4 @@ rmse = np.sqrt(mean_squared_error(y_valid, pred))
 | 회차 | 주제 | 유형 | 오답 문항 | 예상 점수 |
 |---|---|---|---|---|
 | Level 1회 | 반도체 공정 수율 예측 | 회귀 | 2, 4-2, 10, 12, 13-2, 14-1, 14-2 | 57~81점 |
+| Level 2회 | 환자 재입원 예측 | 이진 분류 | 5-2, 12-1, 12-2, 12-3, 14 | 79~87점 |
