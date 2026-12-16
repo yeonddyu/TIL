@@ -16,12 +16,14 @@
 | Level 1회 4-2 | 평균과 중앙값 둘 다 (중앙값만 씀) | `groupby('shift')['yield_pct'].agg(['mean', 'median'])` |
 | Level 1회 12 | `activation='selu'` (`relu` 씀) | `Dense(64, activation='selu', ...)` 등 은닉층 모두 `selu` |
 | Level 1회 14-1 | y=0 빨간 점선 | `plt.axhline(0, color='red', linestyle='--')` |
+| Level 3회 13-2 | 기본 threshold 0.5와 Recall 차이 해석 | 0.5일 때 Recall 0.0278 → 0.3일 때 0.4167로 증가, 지연 항공편을 더 많이 찾지만 Precision은 낮아질 수 있음 |
 
 **대책: 답을 쓴 뒤 조건 목록을 한 줄씩 지워가며 확인**
 
 - 4-2는 조건 목록이 없고 문제 문장에만 "평균과 중앙값"이 있음 → 문제 문장도 조건으로 읽기
 - 3-2, 4-3에서 `agg(['mean', 'median'])`을 썼으므로, 같은 유형의 4-2도 같은 코드
 - 12번 조건 목록의 `selu`는 은닉층 3개 모두에 해당 (출력층만 `linear`)
+- '해석하세요' 누락 3회째 (기출 2회 10-2, 기출 4회 4-2, Level 3회 13-2) → 조건 목록 마지막 줄까지 확인
 
 ---
 
@@ -42,6 +44,9 @@
   - `[:, 1]`이 없으면 `new_proba[0]`이 확률 2개짜리 배열이라 `round()`에서 `TypeError` → 정답 0.7824
 - 성능 확인용 확률·예측은 검증 데이터(`X_valid_scaled`)로 구하기 (Level 2회 12-1에서 `X_train_scaled` 씀)
   - 학습 데이터로 구하면 `y_valid`와 개수가 달라 12-2 지표 계산이 안 되고, 맞더라도 성능이 부풀려짐
+- ROC-AUC는 확률로 계산 → `roc_auc_score(y_valid, model.predict_proba(X_valid_scaled)[:, 1])`
+  (Level 3회 11번에서 `predict()`의 0/1 결과를 넣어 값이 달라짐. Accuracy·Precision·Recall·F1은 `predict()` 결과, ROC-AUC만 확률)
+  - 0/1을 넣은 값 → 확률을 넣은 정답: RF 0.5139 → 0.6935, DT 0.6384 → 0.6523, LR 0.6801 → 0.7115
 
 ---
 
@@ -81,11 +86,31 @@ proba = model_rf.predict_proba(new_scaled)[:, 1]
 
 - Level 2회 12-3 답: threshold 0.5에서 Recall 0.4894 → 0.4에서 0.6596으로 증가. 재입원 환자를 더 많이 찾아냄
 
+```python
+# 여러 모델 성능 비교 (ROC-AUC 포함)
+for name, model in models.items():
+    pred = model.predict(X_valid_scaled)
+    proba = model.predict_proba(X_valid_scaled)[:, 1]
+    acc = accuracy_score(y_valid, pred)
+    precision = precision_score(y_valid, pred, zero_division=0)
+    recall = recall_score(y_valid, pred)
+    f1 = f1_score(y_valid, pred)
+    auc = roc_auc_score(y_valid, proba)
+```
+
 ---
 
-## 📊 4. 회차별 기록
+## ✨ 4. 정답이지만 다듬으면 좋은 것
+
+- 파생변수 조건: `|` 여러 번 대신 `isin(['금', '토', '일'])`, 범위는 `between(12, 17)` (양 끝 포함)
+- 예측 결과는 `pred` 변수에 한 번 저장해서 재사용
+
+---
+
+## 📊 5. 회차별 기록
 
 | 회차 | 주제 | 유형 | 오답 문항 | 예상 점수 |
 |---|---|---|---|---|
 | Level 1회 | 반도체 공정 수율 예측 | 회귀 | 2, 4-2, 10, 12, 13-2, 14-1, 14-2 | 57~81점 |
 | Level 2회 | 환자 재입원 예측 | 이진 분류 | 5-2, 12-1, 12-2, 12-3, 14 | 79~87점 |
+| Level 3회 | 항공편 출발 지연 예측 | 이진 분류 | 11 (ROC-AUC), 13-2 (해석) | 86~97점 |
