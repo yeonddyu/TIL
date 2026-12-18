@@ -1,6 +1,6 @@
 # AICE Associate 실전모의고사 오답노트
 
-## 🎯 0. 시험 전 꼭 기억할 10가지
+## 🎯 0. 시험 전 꼭 기억할 12가지
 
 1. `fillna()`는 반드시 다시 대입 (기출 1회 6번, 실전 1회 5번 — 2번째 실수)
 2. 에러가 나면 그 문항보다 앞 단계 데이터부터 확인 → `df.isnull().sum()`
@@ -13,6 +13,8 @@
 8. "다중공선성 방지" / "Dummy Variable Trap" = `get_dummies(..., drop_first=True)`
 9. 입력 shape 에러(expected N, received M)가 나면 앞의 인코딩·컬럼 삭제 단계를 의심
 10. True/False는 따옴표 없이 (실전 3회 4-2, 실전 5회 13-2 — 2번 반복)
+11. 오류 정정 문항은 한 줄씩 다 의심하기 (실전 6회 6-1: 오류 4개 중 하나도 못 고침)
+12. IQR 정상 범위 필터는 `&` (`|`를 쓰면 아무것도 안 지워짐)
 
 ---
 
@@ -33,6 +35,8 @@
 | 실전 4회 4-2 | "80분 초과 삭제" → 80은 남겨야 함 (`< 80` 씀) | `train_df = train_df[train_df['travel_time'] <= 80]` (이번 데이터에는 정확히 80인 행이 없어 결과는 4989로 같음) |
 | 실전 5회 8-1 | "다중공선성 방지" (`drop_first=False` 씀) | `pd.get_dummies(drop_df, columns=['Position', 'Preferred_Foot'], drop_first=True)` → 컬럼 25 → 23 |
 | 실전 5회 13-2 | `save_best_only` 빈칸에 문자열 `'True'` | `True` (불리언, 따옴표 없이) |
+| 실전 6회 14 | 확률이 가장 높은 인덱스 → `inverse_transform`으로 활동명 변환 (`pred[0][0]`에서 멈춤) | `le.inverse_transform(np.argmax(pred, axis=1))` |
+| 실전 6회 14 | 코드를 답안 셀(14-2)에 작성 | 코드는 14-1 셀, 답(활동명)은 14-2 셀 |
 
 ---
 
@@ -165,6 +169,37 @@ df['traffic_congestion'] = df['traffic_congestion'].map(map_6)
   - = (22×32+32) + (32×16+16) + (16×8+8) + (8×1+1)
   - = 736 + 528 + 136 + 9 = 1409
 
+### IQR 이상치 제거 오류 정정 (실전 6회 6-1)
+
+| 오류 | 틀린 코드 | 정답 |
+|---|---|---|
+| Q1 사분위수 위치 | `Q1 = quantile(0.75)` | `Q1 = quantile(0.25)` |
+| Q3 사분위수 위치 | `Q3 = quantile(0.25)` | `Q3 = quantile(0.75)` |
+| IQR 계산 | `Q1 - Q3` | `Q3 - Q1` |
+| 정상 범위 조건 | `(x < 하한) \| (x > 상한)` (이상치를 고름) | `(x >= 하한) & (x <= 상한)` |
+
+- 원본 코드 그대로 실행하면 447행만 남음 (정상 범위가 아니라 이상치 쪽을 고름)
+- "하한 이상 또는 상한 이하"(`>=`, `<=`에 `|`)는 모든 값이 만족 → 8000행 그대로 (정답 7990)
+
+```python
+Q1 = df['col'].quantile(0.25)
+Q3 = df['col'].quantile(0.75)
+IQR = Q3 - Q1
+df = df[(df['col'] >= Q1 - 1.5 * IQR) & (df['col'] <= Q3 + 1.5 * IQR)]
+```
+
+- 결과 검산: 이상치 제거 후 행 수가 그대로면 조건이 틀린 것
+
+### 다중분류 딥러닝 예측 → 원래 클래스명 (실전 6회 14)
+
+| 단계 | 함수 |
+|---|---|
+| 확률 예측 | `model.predict(new_data)` → 클래스 수만큼 확률 |
+| 가장 큰 확률의 위치 | `np.argmax(pred, axis=1)` |
+| 숫자 → 원래 이름 | `le.inverse_transform(idx)` |
+
+- `pred[0][0]`은 "클래스 0의 확률"일 뿐 예측 결과가 아님
+
 ---
 
 ## ✍️ 3. 작성하지 못한 문항 → 외울 코드
@@ -256,6 +291,18 @@ sns.heatmap(df_4, annot=True, fmt='.2f', cmap='coolwarm')
 loaded_model = load_model('best_model.keras')
 pred = loaded_model.predict(new_player)
 ans = np.where(pred >= 0.5, 1, 0)
+
+# 여러 컬럼 결측치 한 번에 중앙값 보간
+for col in nan_cols:
+    df[col] = df[col].fillna(df[col].median())
+
+# 다중분류 F1 (불균형 반영)
+f1_score(y_test, pred, average='weighted')
+
+# 다중분류 딥러닝 예측 → 활동명
+pred = best_model.predict(new_data)
+pred_label = le.inverse_transform(np.argmax(pred, axis=1))
+print(pred_label[0])
 ```
 
 ---
@@ -276,3 +323,4 @@ ans = np.where(pred >= 0.5, 1, 0)
 | 실전 3회 | 여행 상품 추천 모델 | 다중 분류 | 7-1(출력), 13(빈칸 순서), 14(과적합 해석) | 86~91점 |
 | 실전 4회 | 제주 버스 운행 시간 예측 | 회귀 | 2-1(괄호), 6-1(map), 14(반복 스케일링·반올림) | 79~89점 |
 | 실전 5회 | 축구 유망주 예측 | 이진 분류 | 8-1(drop_first), 12-2(params), 13-2('True'), 14(shape 에러) | 79~84점 → 수정 후 만점 수준 |
+| 실전 6회 | 생체 신호 기반 행동 예측 | 다중 분류 | 6-1(IQR 오류 정정), 14(argmax·inverse_transform) | 86~88점 |
