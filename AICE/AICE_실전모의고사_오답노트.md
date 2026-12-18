@@ -1,6 +1,6 @@
 # AICE Associate 실전모의고사 오답노트
 
-## 🎯 0. 시험 전 꼭 기억할 7가지
+## 🎯 0. 시험 전 꼭 기억할 10가지
 
 1. `fillna()`는 반드시 다시 대입 (기출 1회 6번, 실전 1회 5번 — 2번째 실수)
 2. 에러가 나면 그 문항보다 앞 단계 데이터부터 확인 → `df.isnull().sum()`
@@ -10,6 +10,9 @@
 5. 한 줄 안에서 `df`와 `df_drop`처럼 다른 데이터프레임을 섞어 쓰지 않았는지 확인
 6. `&`와 `|`를 같이 쓸 때는 `|` 묶음에 괄호 → `(A) & ((B) | (C))`, 또는 `isin` 사용
 7. 변환 결과를 원본 변수에 덮어쓰지 않기 (`new_data = scaler.transform(new_data)` → 셀 재실행 시 스케일링이 반복됨)
+8. "다중공선성 방지" / "Dummy Variable Trap" = `get_dummies(..., drop_first=True)`
+9. 입력 shape 에러(expected N, received M)가 나면 앞의 인코딩·컬럼 삭제 단계를 의심
+10. True/False는 따옴표 없이 (실전 3회 4-2, 실전 5회 13-2 — 2번 반복)
 
 ---
 
@@ -28,6 +31,8 @@
 | 실전 3회 13 | 빈칸 답안 셀 순서가 바뀜 (13-1 `'softmax'`, 13-2 `'EarlyStopping'`) | 13-1 = `'EarlyStopping'`, 13-2 = `'softmax'` |
 | 실전 4회 14 | 예측 결과 소수점 둘째 자리까지 반올림 | `print(round(float(pred[0][0]), 2))` |
 | 실전 4회 4-2 | "80분 초과 삭제" → 80은 남겨야 함 (`< 80` 씀) | `train_df = train_df[train_df['travel_time'] <= 80]` (이번 데이터에는 정확히 80인 행이 없어 결과는 4989로 같음) |
+| 실전 5회 8-1 | "다중공선성 방지" (`drop_first=False` 씀) | `pd.get_dummies(drop_df, columns=['Position', 'Preferred_Foot'], drop_first=True)` → 컬럼 25 → 23 |
+| 실전 5회 13-2 | `save_best_only` 빈칸에 문자열 `'True'` | `True` (불리언, 따옴표 없이) |
 
 ---
 
@@ -145,6 +150,21 @@ map_6 = {'Low': 0, 'Medium': 1, 'High': 2, 'Severe': 3}
 df['traffic_congestion'] = df['traffic_congestion'].map(map_6)
 ```
 
+### 인코딩 실수가 뒤 문항까지 이어짐 (실전 5회)
+
+- `drop_first`를 빠뜨려 X 피처가 24개(정답 22개)가 됨
+- 그 결과: 12-2 Total params 1473(정답 1409), 14번 `new_player`(22개)에서 shape 에러
+- 에러 메시지: `expected axis -1 of input shape to have value 24, but received input with shape (1, 22)`
+  - 모델 입력 피처 수와 새 데이터 피처 수가 다름 → 인코딩/컬럼 삭제 단계 확인
+- 8번 하나를 고치니 9~14번이 모두 해결됨 → 뒤에서 에러가 나면 앞 단계부터 확인
+
+### Total params 계산
+
+- Dense 층 파라미터 = (입력 노드 수 × 출력 노드 수) + 출력 노드 수(bias)
+- 예: 22 → 32 → 16 → 8 → 1
+  - = (22×32+32) + (32×16+16) + (16×8+8) + (8×1+1)
+  - = 736 + 528 + 136 + 9 = 1409
+
 ---
 
 ## ✍️ 3. 작성하지 못한 문항 → 외울 코드
@@ -220,6 +240,22 @@ X_test = X_test[X_train.columns]
 # 저장된 모델로 테스트 평가
 loaded_model = load_model('best_dl_model.keras')
 final_mse = loaded_model.evaluate(X_test_scaled, y_test)
+
+# 통화 기호·쉼표 제거 후 숫자 변환
+df['Weekly_Wage'] = df['Weekly_Wage'].str.replace('€', '').str.replace(',', '').astype(float)
+
+# BMI 파생변수 (cm → m)
+df['BMI'] = df['Weight'] / ((df['Height'] / 100) ** 2)
+
+# 상관계수 heatmap (수치형만)
+df_4 = df.corr(numeric_only=True)
+plt.figure(figsize=(12, 10))
+sns.heatmap(df_4, annot=True, fmt='.2f', cmap='coolwarm')
+
+# 저장된 모델로 이진 분류 예측
+loaded_model = load_model('best_model.keras')
+pred = loaded_model.predict(new_player)
+ans = np.where(pred >= 0.5, 1, 0)
 ```
 
 ---
@@ -239,3 +275,4 @@ final_mse = loaded_model.evaluate(X_test_scaled, y_test)
 | 실전 2회 | 온라인 교육 플랫폼 회원 이탈 예측 | 이진 분류 | 8-1, 10-2, 11-2, 14-1 | 71~88점 → 수정 후 만점 수준 |
 | 실전 3회 | 여행 상품 추천 모델 | 다중 분류 | 7-1(출력), 13(빈칸 순서), 14(과적합 해석) | 86~91점 |
 | 실전 4회 | 제주 버스 운행 시간 예측 | 회귀 | 2-1(괄호), 6-1(map), 14(반복 스케일링·반올림) | 79~89점 |
+| 실전 5회 | 축구 유망주 예측 | 이진 분류 | 8-1(drop_first), 12-2(params), 13-2('True'), 14(shape 에러) | 79~84점 → 수정 후 만점 수준 |
