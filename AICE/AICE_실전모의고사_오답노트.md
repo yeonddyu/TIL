@@ -1,11 +1,13 @@
 # AICE Associate 실전모의고사 오답노트
 
-## 🎯 0. 시험 전 꼭 기억할 3가지
+## 🎯 0. 시험 전 꼭 기억할 5가지
 
 1. `fillna()`는 반드시 다시 대입 (기출 1회 6번, 실전 1회 5번 — 2번째 실수)
 2. 에러가 나면 그 문항보다 앞 단계 데이터부터 확인 → `df.isnull().sum()`
    - 실전 1회: 5번 결측치가 남아 8-2 `nan`, 9번 NaN 에러, 10·12·14번까지 막힘
 3. 코드를 고치면 반드시 다시 실행해서 출력까지 확인 (실전 2회에서 고친 셀의 출력이 예전 값으로 남아 있었음)
+4. 빈칸 답안 셀은 원본 코드의 `<#번호>` 위치를 하나씩 대조해서 채우기 (번호가 코드 등장 순서와 다를 수 있음)
+5. 한 줄 안에서 `df`와 `df_drop`처럼 다른 데이터프레임을 섞어 쓰지 않았는지 확인
 
 ---
 
@@ -20,6 +22,8 @@
 | 실전 2회 8-1 | "소수점 첫째 자리에서 반올림하여 출력" (그냥 출력) | `print(round(X_valid_scaled.max()))` |
 | 실전 2회 10-2 | "모델 이름(클래스명 그대로)" (`'XGBoost'` 씀) | `'XGBClassifier'` (`RandomForestClassifier`, `LogisticRegression`처럼 클래스명 그대로) |
 | 실전 2회 11-2 | 코드 셀은 고쳤는데 답안 셀은 그대로 둠 | 코드를 고치면 빈칸 답안 셀(`<#11-2>`)도 같이 고치기 |
+| 실전 3회 7-1 | "상향 경계값을 출력하세요" (출력 안 함) | `print(upper)` → 23097.0 |
+| 실전 3회 13 | 빈칸 답안 셀 순서가 바뀜 (13-1 `'softmax'`, 13-2 `'EarlyStopping'`) | 13-1 = `'EarlyStopping'`, 13-2 = `'softmax'` |
 
 ---
 
@@ -48,6 +52,67 @@
 |---|---|---|
 | 클래스 예측 | `model.predict(X)` → 0/1 | `np.where(model.predict(X) >= 0.5, 1, 0)` (`Dense(1)`일 때, `Dense(2)`면 `argmax(axis=1)`) |
 | 확률 예측 | `model.predict_proba(X)[:, 1]` | `model.predict(X)` |
+
+### 학습 곡선 해석 (실전 3회 14번에서 '정상 학습'으로 잘못 고름 → 정답은 과적합)
+
+| 그래프 모양 | 진단 | 대응 |
+|---|---|---|
+| train·val loss 모두 감소, 간격 작음 | 정상 학습 | 유지 |
+| train acc 계속 상승 + val acc 정체/하락, val loss 증가 | 과적합(Overfitting) | EarlyStopping, Dropout, 규제, 모델 단순화 |
+| train·val 모두 성능 낮음 | 과소적합(Underfitting) | 모델 복잡도·epoch 늘리기 |
+
+→ 판단 기준: 학습 후반의 val_loss가 다시 올라가는지 확인
+
+### 다중분류 딥러닝 loss
+
+- 타깃이 정수(LabelEncoder) → `loss='sparse_categorical_crossentropy'`
+- 타깃이 원-핫(`to_categorical`) → `loss='categorical_crossentropy'`
+- 출력층은 `Dense(클래스 수, activation='softmax')`
+
+### 날짜 차이에서 일수 추출 (6번 풀이 중 질문)
+
+- 문제: `(target_date - df['last_login_date']).astype('str').str.split()`
+  - `'123 days'`를 나누기만 해서 `['123', 'days']` 리스트가 들어감
+- 해결:
+
+```python
+# 방법 1 (권장): timedelta에서 일수만 바로 꺼내기
+df['days'] = (target_date - df['last_login_date']).dt.days
+
+# 방법 2: 문자열로 꺼낼 때는 첫 번째 값 선택 + 정수 변환까지
+df['days'] = (target_date - df['last_login_date']).astype('str').str.split().str[0].astype(int)
+```
+
+| 단계 | 결과 예시 |
+|---|---|
+| `target_date - last_login_date` | `123 days` (timedelta) |
+| `.astype('str')` | `'123 days'` |
+| `.str.split()` | `['123', 'days']` ← 여기서 멈추면 안 됨 |
+| `.str[0].astype(int)` | `123` |
+| `.dt.days` | `123` (한 번에) |
+
+- 뺄셈 전에 두 값 모두 날짜형인지 확인: `pd.to_datetime()`
+
+### 이상치를 상한값으로 대체 (7번 풀이 중 질문)
+
+- 문제: `df_drop['annual_income'] = df[df['annual_income'] > upper].replace(upper)`
+  1. 계산은 `df_drop`, 필터는 `df`로 섞어 씀
+  2. `df[조건]`은 모든 컬럼이 담긴 데이터프레임이라 한 컬럼에 대입 불가 (`ValueError`)
+  3. `replace()`는 '바꿀 값 → 새 값' 쌍이 필요 → 값 하나만 주면 대체가 안 되고 `ValueError` (pandas 3 기준)
+- 해결 (셋 중 하나):
+
+```python
+df_drop.loc[df_drop['annual_income'] > upper, 'annual_income'] = upper
+df_drop['annual_income'] = df_drop['annual_income'].clip(upper=upper)
+df_drop['annual_income'] = np.where(df_drop['annual_income'] > upper, upper, df_drop['annual_income'])
+```
+
+- 확인: `print(df_drop['annual_income'].max() == upper)` → `True`
+
+| 문제 표현 | 코드 |
+|---|---|
+| 상한값으로 대체/치환 | `df.loc[df['col'] > upper, 'col'] = upper` |
+| 이상치 행 삭제 | `df = df[df['col'] <= upper]` |
 
 ---
 
@@ -94,13 +159,34 @@ best_model = load_model('best_churn_model.keras')
 proba = best_model.predict(sample_data)
 pred = np.where(proba >= 0.5, 1, 0)
 print(pred[0][0])
+
+# CSV + JSON 병합
+df_profile = pd.read_csv('traveler_profiles.csv')
+df_history = pd.read_json('traveler_booking_history.json')
+df = pd.merge(df_profile, df_history, on='traveler_id')
+
+# 문자열 치환 후 정수 변환
+mode_val = df['col'].mode()[0]
+df['col'] = df['col'].replace('모름', mode_val).astype('int')
+
+# 다중분류 F1, 종합 리포트
+f1_score(y_valid, y_pred, average='macro')
+print(classification_report(y_valid, y_pred))
 ```
 
 ---
 
-## 📊 4. 회차별 기록
+## ✨ 4. 정답이지만 다듬으면 좋은 것
+
+- True/False 답은 문자열 `'True'`가 아니라 불리언 `True`로
+- `value_counts()`로 확인하라는 문항은 개수(`.count()`)만이 아니라 클래스별 분포 전체를 출력
+
+---
+
+## 📊 5. 회차별 기록
 
 | 회차 | 주제 | 유형 | 오답 문항 | 예상 점수 |
 |---|---|---|---|---|
 | 실전 1회 | 중고차 가격 예측 | 회귀 | 1-1, 2, 4, 5-1, 8-2, 10, 11, 12, 14 | 처음 29~54점 → 수정 후 만점 수준 |
 | 실전 2회 | 온라인 교육 플랫폼 회원 이탈 예측 | 이진 분류 | 8-1, 10-2, 11-2, 14-1 | 71~88점 → 수정 후 만점 수준 |
+| 실전 3회 | 여행 상품 추천 모델 | 다중 분류 | 7-1(출력), 13(빈칸 순서), 14(과적합 해석) | 86~91점 |
