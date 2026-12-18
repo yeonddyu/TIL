@@ -1,6 +1,6 @@
 # AICE Associate 실전모의고사 오답노트
 
-## 🎯 0. 시험 전 꼭 기억할 5가지
+## 🎯 0. 시험 전 꼭 기억할 7가지
 
 1. `fillna()`는 반드시 다시 대입 (기출 1회 6번, 실전 1회 5번 — 2번째 실수)
 2. 에러가 나면 그 문항보다 앞 단계 데이터부터 확인 → `df.isnull().sum()`
@@ -8,6 +8,8 @@
 3. 코드를 고치면 반드시 다시 실행해서 출력까지 확인 (실전 2회에서 고친 셀의 출력이 예전 값으로 남아 있었음)
 4. 빈칸 답안 셀은 원본 코드의 `<#번호>` 위치를 하나씩 대조해서 채우기 (번호가 코드 등장 순서와 다를 수 있음)
 5. 한 줄 안에서 `df`와 `df_drop`처럼 다른 데이터프레임을 섞어 쓰지 않았는지 확인
+6. `&`와 `|`를 같이 쓸 때는 `|` 묶음에 괄호 → `(A) & ((B) | (C))`, 또는 `isin` 사용
+7. 변환 결과를 원본 변수에 덮어쓰지 않기 (`new_data = scaler.transform(new_data)` → 셀 재실행 시 스케일링이 반복됨)
 
 ---
 
@@ -24,6 +26,8 @@
 | 실전 2회 11-2 | 코드 셀은 고쳤는데 답안 셀은 그대로 둠 | 코드를 고치면 빈칸 답안 셀(`<#11-2>`)도 같이 고치기 |
 | 실전 3회 7-1 | "상향 경계값을 출력하세요" (출력 안 함) | `print(upper)` → 23097.0 |
 | 실전 3회 13 | 빈칸 답안 셀 순서가 바뀜 (13-1 `'softmax'`, 13-2 `'EarlyStopping'`) | 13-1 = `'EarlyStopping'`, 13-2 = `'softmax'` |
+| 실전 4회 14 | 예측 결과 소수점 둘째 자리까지 반올림 | `print(round(float(pred[0][0]), 2))` |
+| 실전 4회 4-2 | "80분 초과 삭제" → 80은 남겨야 함 (`< 80` 씀) | `train_df = train_df[train_df['travel_time'] <= 80]` (이번 데이터에는 정확히 80인 행이 없어 결과는 4989로 같음) |
 
 ---
 
@@ -114,6 +118,33 @@ df_drop['annual_income'] = np.where(df_drop['annual_income'] > upper, upper, df_
 | 상한값으로 대체/치환 | `df.loc[df['col'] > upper, 'col'] = upper` |
 | 이상치 행 삭제 | `df = df[df['col'] <= upper]` |
 
+### 조건 연산자 우선순위 (실전 4회 2-1)
+
+- 틀린 코드: `df[(A) & (B == 'Saturday') | (B == 'Sunday')]`
+  - `&`가 `|`보다 먼저 계산돼 "(A이면서 토요일) 또는 (모든 일요일)"이 됨 → 26.61 (정답 26.51)
+- 해결:
+
+```python
+df[(df['bus_route_id'] == 'route_B') & ((df['day_of_week'] == 'Saturday') | (df['day_of_week'] == 'Sunday'))]
+df[(df['bus_route_id'] == 'route_B') & (df['day_of_week'].isin(['Saturday', 'Sunday']))]   # 권장
+```
+
+### 변환 결과를 원본 변수에 덮어쓰기 (실전 4회 14)
+
+- 틀린 코드: `new_data = scaler.transform(new_data)` → 셀을 여러 번 실행하며 스케일링이 반복돼 예측값 4.65e+10
+  - 한 번만 변환하면 31.78, 두 번 61.48, 세 번 208.64, 다섯 번 17589.59 (반복할수록 값이 폭발)
+- 해결: 새 변수에 저장 → `new_scaled = scaler.transform(new_data)`
+- 예측값이 비정상적으로 크거나 작으면 입력 데이터가 반복 변환되지 않았는지 의심하고, 데이터 생성 셀부터 다시 실행
+
+### 사전 기반 매핑 (실전 4회 6-1)
+
+- "사전(dict) 기반 매핑 함수" → `map` (`replace`도 결과는 같지만 빈칸 의도는 `map`)
+
+```python
+map_6 = {'Low': 0, 'Medium': 1, 'High': 2, 'Severe': 3}
+df['traffic_congestion'] = df['traffic_congestion'].map(map_6)
+```
+
 ---
 
 ## ✍️ 3. 작성하지 못한 문항 → 외울 코드
@@ -172,6 +203,23 @@ df['col'] = df['col'].replace('모름', mode_val).astype('int')
 # 다중분류 F1, 종합 리포트
 f1_score(y_valid, y_pred, average='macro')
 print(classification_report(y_valid, y_pred))
+
+# 날짜에서 월 추출
+df['month'] = pd.to_datetime(df['date']).dt.month
+
+# 원-핫 인코딩 정수형으로
+pd.get_dummies(df, columns=['weather', 'day_of_week'], drop_first=True, dtype=int)
+
+# RMSE 한 번에 (sklearn 최신 버전)
+from sklearn.metrics import root_mean_squared_error
+rmse = root_mean_squared_error(y_val, pred)
+
+# test 데이터 컬럼 순서를 train과 맞추기
+X_test = X_test[X_train.columns]
+
+# 저장된 모델로 테스트 평가
+loaded_model = load_model('best_dl_model.keras')
+final_mse = loaded_model.evaluate(X_test_scaled, y_test)
 ```
 
 ---
@@ -190,3 +238,4 @@ print(classification_report(y_valid, y_pred))
 | 실전 1회 | 중고차 가격 예측 | 회귀 | 1-1, 2, 4, 5-1, 8-2, 10, 11, 12, 14 | 처음 29~54점 → 수정 후 만점 수준 |
 | 실전 2회 | 온라인 교육 플랫폼 회원 이탈 예측 | 이진 분류 | 8-1, 10-2, 11-2, 14-1 | 71~88점 → 수정 후 만점 수준 |
 | 실전 3회 | 여행 상품 추천 모델 | 다중 분류 | 7-1(출력), 13(빈칸 순서), 14(과적합 해석) | 86~91점 |
+| 실전 4회 | 제주 버스 운행 시간 예측 | 회귀 | 2-1(괄호), 6-1(map), 14(반복 스케일링·반올림) | 79~89점 |
